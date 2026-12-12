@@ -1,14 +1,11 @@
 from datetime import datetime, timezone
-import uuid
-
 import json
 import os
+import uuid
 from google import genai
-from control_plane.db import init_db, is_recently_processed, record_tool_status
+from control_plane.db import init_db, is_recently_processed, record_tool_status, save_pipeline_run
 from control_plane.stage1_ingest import collect_all_trends
 from schemas import BenchmarkCandidate, RawTrendItem
-
-from control_plane.db import init_db, is_recently_processed, record_tool_status, save_pipeline_run
 
 
 def filter_fresh_candidates(items: list[RawTrendItem]) -> list[RawTrendItem]:
@@ -16,7 +13,6 @@ def filter_fresh_candidates(items: list[RawTrendItem]) -> list[RawTrendItem]:
     for item in items:
         if is_recently_processed(item.url_hash, cooldown_days=30):
             continue
-        # Prefer GitHub repos or clear developer tool endpoints
         if item.repo_slug or any(
             kw in item.title.lower()
             for kw in ("api", "cli", "server", "db", "engine", "agent", "benchmark", "proxy", "docker")
@@ -46,7 +42,7 @@ def pick_best_candidate(items: list[RawTrendItem]) -> BenchmarkCandidate:
 
     prompt = (
         "You are a senior systems engineer selecting ONE trending developer tool to benchmark "
-        "inside an isolated Linux Docker container (1.5 vCPU, 1 GB RAM, 5-minute timeout).\n"
+        "inside an isolated Linux Docker container (2 vCPU, 2 GB RAM, 5-minute timeout).\n"
         "Rules:\n"
         "1. Pick a tool that can be cloned and run locally ('repo_trial'), pulled as an official container "
         "('docker_image'), or probed via a free public API ('public_api') without paid credentials.\n"
@@ -57,7 +53,7 @@ def pick_best_candidate(items: list[RawTrendItem]) -> BenchmarkCandidate:
     )
 
     response = client.models.generate_content(
-        model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
+        model=os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite"),
         contents=prompt,
         config={
             "response_mime_type": "application/json",
@@ -65,25 +61,6 @@ def pick_best_candidate(items: list[RawTrendItem]) -> BenchmarkCandidate:
         },
     )
     return BenchmarkCandidate.model_validate_json(response.text)
-
-
-def run_discovery() -> BenchmarkCandidate:
-    init_db()
-    raw_items = collect_all_trends()
-    fresh_items = filter_fresh_candidates(raw_items)
-    if not fresh_items:
-        raise RuntimeError("No fresh benchmarkable candidates found today.")
-
-    candidate = pick_best_candidate(fresh_items)
-    matched = next((i for i in fresh_items if i.url_hash == candidate.url_hash), fresh_items[0])
-    record_tool_status(
-        url_hash=matched.url_hash,
-        canonical_url=matched.canonical_url,
-        tool_name=candidate.tool_name,
-        source=matched.source,
-        status="selected",
-    )
-    return candidate
 
 
 def run_discovery() -> BenchmarkCandidate:
