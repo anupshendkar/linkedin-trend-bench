@@ -63,7 +63,7 @@ def pick_best_candidate(items: list[RawTrendItem]) -> BenchmarkCandidate:
     return BenchmarkCandidate.model_validate_json(response.text)
 
 
-def run_discovery() -> BenchmarkCandidate:
+def run_discovery(thread_id: str | None = None) -> BenchmarkCandidate:
     init_db()
     raw_items = collect_all_trends()
     fresh_items = filter_fresh_candidates(raw_items)
@@ -74,7 +74,7 @@ def run_discovery() -> BenchmarkCandidate:
     matched = next((i for i in fresh_items if i.url_hash == candidate.url_hash), fresh_items[0])
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    candidate.thread_id = f"run_{stamp}_{uuid.uuid4().hex[:6]}"
+    candidate.thread_id = thread_id or f"run_{stamp}_{uuid.uuid4().hex[:6]}"
     candidate.canonical_url = matched.canonical_url
 
     record_tool_status(
