@@ -53,12 +53,12 @@ def sandbox_benchmark_node(state: PipelineState) -> dict:
     }
 
 
+from control_plane.stage5_telegram_hitl import send_approval_card
 def notify_hitl_node(state: PipelineState) -> dict:
-    """Checkpoint 4 logs the approval payload; Checkpoint 5 wires live Telegram delivery."""
+    candidate = BenchmarkCandidate.model_validate(state["candidate"])
     draft = PostDraft.model_validate(state["draft"])
-    print(f"\n[HITL READY] thread_id={draft.thread_id} | rev={draft.revision}")
-    print(f"Hook: {draft.hook}")
-    print(f"Chart: {draft.chart_path}")
+    msg_id = send_approval_card(draft, candidate)
+    print(f"\n[HITL SENT] thread_id={draft.thread_id} | rev={draft.revision} | tg_msg_id={msg_id}")
     return {"approval_status": "pending"}
 
 
